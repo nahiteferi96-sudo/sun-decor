@@ -37,55 +37,6 @@ import { OrbitControls, Float, MeshDistortMaterial, Sphere, MeshTransmissionMate
 import * as THREE from "three";
 import { GoogleGenAI } from "@google/genai";
 
-// Initialize Gemini
-const genAI = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
-
-// Custom Cursor Component
-function CustomCursor() {
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-  const [isHovering, setIsHovering] = useState(false);
-  
-  const springX = useSpring(0, { stiffness: 500, damping: 28 });
-  const springY = useSpring(0, { stiffness: 500, damping: 28 });
-
-  useEffect(() => {
-    const handleMouseMove = (e: MouseEvent) => {
-      springX.set(e.clientX);
-      springY.set(e.clientY);
-    };
-    
-    const handleMouseOver = (e: MouseEvent) => {
-      const target = e.target as HTMLElement;
-      if (target.closest('button, a, .interactive')) {
-        setIsHovering(true);
-      } else {
-        setIsHovering(false);
-      }
-    };
-
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseover', handleMouseOver);
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseover', handleMouseOver);
-    };
-  }, [springX, springY]);
-
-  return (
-    <motion.div
-      className="fixed top-0 left-0 w-8 h-8 border border-accent rounded-full pointer-events-none z-[9999] hidden md:block mix-blend-difference"
-      style={{
-        x: springX,
-        y: springY,
-        translateX: '-50%',
-        translateY: '-50%',
-        scale: isHovering ? 2.5 : 1,
-        backgroundColor: isHovering ? 'rgba(245, 158, 11, 0.2)' : 'transparent',
-      }}
-    />
-  );
-}
-
 // AI Assistant Component
 function AIAssistant() {
   const [isOpen, setIsOpen] = useState(false);
@@ -111,8 +62,14 @@ function AIAssistant() {
     setIsTyping(true);
 
     try {
+      // Initialize Gemini lazily to avoid top-level process.env issues
+      const apiKey = process.env.GEMINI_API_KEY;
+      if (!apiKey) {
+        throw new Error("API_KEY_MISSING");
+      }
+      const ai = new GoogleGenAI({ apiKey });
       const model = "gemini-3-flash-preview";
-      const response = await genAI.models.generateContent({
+      const response = await ai.models.generateContent({
         model,
         contents: userMsg,
         config: {
@@ -121,8 +78,13 @@ function AIAssistant() {
       });
       
       setMessages(prev => [...prev, { role: 'ai', text: response.text || "My vision is clouded for a moment. Please ask again." }]);
-    } catch (error) {
-      setMessages(prev => [...prev, { role: 'ai', text: "Connection to the solar network interrupted." }]);
+    } catch (error: any) {
+      console.error("Gemini Error:", error);
+      if (error.message === "API_KEY_MISSING") {
+        setMessages(prev => [...prev, { role: 'ai', text: "The solar connection requires an API key. Please ensure GEMINI_API_KEY is set in your environment variables." }]);
+      } else {
+        setMessages(prev => [...prev, { role: 'ai', text: "Connection to the solar network interrupted. Please check your configuration." }]);
+      }
     } finally {
       setIsTyping(false);
     }
@@ -360,6 +322,50 @@ export default function App() {
   const [isDark, setIsDark] = useState(true);
   const { scrollYProgress } = useScroll();
   const scaleX = useTransform(scrollYProgress, [0, 1], [0, 1]);
+
+  // Custom Cursor Component
+  function CustomCursor() {
+    const springX = useSpring(0, { stiffness: 500, damping: 28 });
+    const springY = useSpring(0, { stiffness: 500, damping: 28 });
+    const [isHovering, setIsHovering] = useState(false);
+
+    useEffect(() => {
+      const handleMouseMove = (e: MouseEvent) => {
+        springX.set(e.clientX);
+        springY.set(e.clientY);
+      };
+      
+      const handleMouseOver = (e: MouseEvent) => {
+        const target = e.target as HTMLElement;
+        if (target.closest('button, a, .interactive')) {
+          setIsHovering(true);
+        } else {
+          setIsHovering(false);
+        }
+      };
+
+      window.addEventListener('mousemove', handleMouseMove);
+      window.addEventListener('mouseover', handleMouseOver);
+      return () => {
+        window.removeEventListener('mousemove', handleMouseMove);
+        window.removeEventListener('mouseover', handleMouseOver);
+      };
+    }, [springX, springY]);
+
+    return (
+      <motion.div
+        className="fixed top-0 left-0 w-8 h-8 border border-accent rounded-full pointer-events-none z-[9999] hidden md:block mix-blend-difference"
+        style={{
+          x: springX,
+          y: springY,
+          translateX: '-50%',
+          translateY: '-50%',
+          scale: isHovering ? 2.5 : 1,
+          backgroundColor: isHovering ? 'rgba(245, 158, 11, 0.2)' : 'transparent',
+        }}
+      />
+    );
+  }
 
   useEffect(() => {
     if (isDark) {
